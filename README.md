@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ink by Sajan — complete public mobile-first UI
 
-## Getting Started
+## Install into your existing Next.js project
+1. Back up your existing app/globals.css and app/layout.tsx (the included files replace these).
+2. Copy the contents of the archive's app/ and public/ folders into the corresponding folders in your project. Merge directories; replace the matching source files. Do not delete your components/ui/ or lib/ directories.
+3. Keep your existing package.json, components.json, Next config, and Tailwind v4 PostCSS setup. Make sure lucide-react is installed: npm install lucide-react
+4. Run npm run dev, open http://localhost:3000. Test /portfolio and /booking.
+5. Use the browser's responsive device mode to check mobile. The fixed mobile bottom navigation changes to a desktop top navigation at 768px.
 
-First, run the development server:
+All 11 supplied image files are included without modifying tattoo artwork, and both supplied portrait H.264 videos are included. The original logo is included as a PNG. Public client images should only be deployed if Sajan has appropriate permission to display them. The floral stencil is labelled as a design-process image.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+The public UI uses Tailwind utility classes, Next Image, Lucide icons and native accessible controls. It does not import the generated shadcn components; these remain available in root components/ui for later use. The replacement globals.css includes brand and basic shadcn-compatible tokens but not every preset-specific token or optional animation import from your exact Nova configuration, which was not supplied. Keep a backup. When adding more shadcn components later, merge any missing preset tokens/imports from the backed-up CSS.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The booking form validates details, previews them and copies them to the clipboard. It sends nothing and saves nothing to storage. No Supabase project, authentication, availability or admin dashboard is included at this UI-only stage. No artist portrait, studio address, opening hours or social handles were provided, so none have been invented. Confirm service descriptions and FAQ with Sajan before publishing. A web app manifest and mobile standalone metadata are included; offline caching and guaranteed installability are not implemented.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Code map
+- app/layout.tsx: shared navbar, bottom navigation, footer, metadata
+- app/globals.css: Tailwind v4 brand tokens and base CSS
+- app/manifest.ts: web app metadata
+- app/page.tsx: public homepage
+- app/portfolio/page.tsx: all photos
+- app/booking/page.tsx: booking enquiry UI
+- app/data/tattoos.ts: gallery metadata, category and image paths
+- app/components/: custom home, portfolio, booking and shared components
+- public/: supplied assets
