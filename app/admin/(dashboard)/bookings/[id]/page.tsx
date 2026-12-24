@@ -1,17 +1,32 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+
+import { ArrowLeft, CalendarDays, Clock, Loader2 } from "lucide-react";
+
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/supabase/admin";
 import type { Booking } from "@/types/booking";
 import { z } from "zod";
+
 import BookingStatus from "@/app/components/admin/BookingStatus";
+
+import { formatTime, formatAppointmentDate } from "@/lib/availability-utils";
 
 interface BookingDetailsProps {
   params: Promise<{
     id: string;
   }>;
 }
+
+const statusStyles: Record<string, string> = {
+  pending: "border-yellow-500/20 bg-yellow-500/10 text-yellow-400",
+
+  confirmed: "border-blue-500/20 bg-blue-500/10 text-blue-400",
+
+  completed: "border-green-500/20 bg-green-500/10 text-green-400",
+
+  cancelled: "border-red-500/20 bg-red-500/10 text-red-400",
+};
 
 async function BookingDetails({ params }: BookingDetailsProps) {
   const { supabase } = await requireAdmin();
@@ -30,7 +45,7 @@ async function BookingDetails({ params }: BookingDetailsProps) {
 
   if (error) {
     return (
-      <p role="alert" className="text-red-400">
+      <p role="alert" className="text-sm text-red-400">
         Unable to load this booking.
       </p>
     );
@@ -42,63 +57,179 @@ async function BookingDetails({ params }: BookingDetailsProps) {
 
   const booking = data as Booking;
 
+  const appointmentDate = booking.appointment_start
+    ? formatAppointmentDate(booking.appointment_start)
+    : booking.preferred_date || "Not specified";
+
+  const appointmentTime =
+    booking.appointment_start && booking.appointment_end
+      ? `${formatTime(booking.appointment_start)} – ${formatTime(
+          booking.appointment_end,
+        )}`
+      : "Not assigned";
+
   const fields = [
-    { label: "Full name", value: booking.full_name },
-    { label: "Email", value: booking.email },
-    { label: "Phone", value: booking.phone },
-    { label: "Tattoo style", value: booking.tattoo_style },
-    { label: "Body placement", value: booking.body_placement },
-    { label: "Tattoo size", value: booking.tattoo_size },
-    { label: "Preferred date", value: booking.preferred_date },
-    { label: "Request received (UTC)", value: booking.created_at.slice(0, 10) },
+    {
+      label: "Full name",
+      value: booking.full_name,
+    },
+    {
+      label: "Email",
+      value: booking.email,
+    },
+    {
+      label: "Phone",
+      value: booking.phone,
+    },
+    {
+      label: "Tattoo style",
+      value: booking.tattoo_style,
+    },
+    {
+      label: "Body placement",
+      value: booking.body_placement,
+    },
+    {
+      label: "Tattoo size",
+      value: booking.tattoo_size,
+    },
+    {
+      label: "Request received",
+      value: formatAppointmentDate(booking.created_at),
+    },
+    {
+      label: "Request time (Darwin)",
+      value: formatTime(booking.created_at),
+    },
   ];
 
   return (
-    <div className="mx-auto w-full space-y-6 md:max-w-none">
+    <div className="mx-auto w-full min-w-0 space-y-6 md:max-w-none">
+      {/* BACK BUTTON */}
+
       <Link
         href="/admin"
-        className="inline-flex items-center gap-2 text-sm text-neutral-400 hover:text-gold"
+        className="inline-flex items-center gap-2 text-sm text-neutral-400 transition hover:text-gold"
       >
-        <ArrowLeft size={18} />
+        <ArrowLeft size={17} />
         Back to appointments
       </Link>
 
+      {/* BOOKING HEADER */}
+
       <div>
-        <p className="text-xs uppercase tracking-widest text-gold">
-          Booking Details
+        <p className="text-xs font-medium uppercase tracking-widest text-gold">
+          Booking details
         </p>
 
-        <h1 className="mt-2 font-display text-4xl">{booking.full_name}</h1>
+        <h1 className="mt-2 break-words font-display text-3xl md:text-4xl">
+          {booking.full_name}
+        </h1>
 
-        <span className="mt-3 inline-block rounded-full border border-gold/20 bg-gold/10 px-3 py-1 text-xs capitalize text-gold">
+        <span
+          className={`
+            mt-3 inline-block rounded-full
+            border px-3 py-1 text-xs
+            font-medium capitalize
+            ${
+              statusStyles[booking.status] ??
+              "border-white/10 bg-white/5 text-neutral-400"
+            }
+          `}
+        >
           {booking.status}
         </span>
       </div>
 
-      {/* Customer and Tattoo Details */}
-      <div className="rounded-xl border border-white/10 bg-surface p-5 md:p-7">
-        <h2 className="mb-6 font-display text-2xl">Appointment information</h2>
+      {/* APPOINTMENT SCHEDULE */}
+
+      <div className="rounded-xl border border-gold/20 bg-gold/5 p-4 sm:p-6">
+        <h2 className="mb-5 font-display text-xl md:text-2xl">
+          Appointment schedule
+        </h2>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          {fields.map(({ label, value }) => (
-            <div key={label}>
-              <p className="text-sm text-neutral-400">{label}</p>
+          {/* DATE */}
 
-              <p className="mt-1 break-words font-medium text-white">
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-gold/10">
+              <CalendarDays size={20} className="text-gold" />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-xs text-neutral-400 sm:text-sm">
+                Appointment date
+              </p>
+
+              <p className="mt-1 break-words text-sm font-medium text-white md:text-base">
+                {appointmentDate}
+              </p>
+            </div>
+          </div>
+
+          {/* TIME */}
+
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-gold/10">
+              <Clock size={20} className="text-gold" />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-xs text-neutral-400 sm:text-sm">
+                Appointment time
+              </p>
+
+              <p className="mt-1 break-words text-sm font-medium text-white md:text-base">
+                {appointmentTime}
+              </p>
+
+              <p className="mt-1 text-xs text-neutral-500">
+                Darwin local time (ACST)
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {!booking.appointment_start && (
+          <p className="mt-5 border-t border-white/10 pt-4 text-xs leading-relaxed text-neutral-400">
+            This booking was created before appointment scheduling was
+            introduced and does not have an assigned time slot.
+          </p>
+        )}
+      </div>
+
+      {/* CUSTOMER AND TATTOO DETAILS */}
+
+      <div className="rounded-xl border border-white/10 bg-surface p-4 sm:p-6 md:p-7">
+        <h2 className="mb-6 font-display text-xl md:text-2xl">
+          Appointment information
+        </h2>
+
+        <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 md:gap-y-7">
+          {fields.map(({ label, value }) => (
+            <div key={label} className="min-w-0">
+              <p className="text-xs text-neutral-400 sm:text-sm">{label}</p>
+
+              <p className="mt-1 break-words text-sm font-medium text-white md:text-base">
                 {value || "Not provided"}
               </p>
             </div>
           ))}
         </div>
 
-        <div className="mt-7 border-t border-white/10 pt-6">
-          <p className="text-sm text-neutral-400">Tattoo idea</p>
+        {/* TATTOO DESCRIPTION */}
 
-          <p className="mt-3 whitespace-pre-wrap break-words leading-relaxed text-white">
-            {booking.description}
+        <div className="mt-7 border-t border-white/10 pt-6">
+          <p className="text-xs text-neutral-400 sm:text-sm">Tattoo idea</p>
+
+          <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-white md:text-base">
+            {booking.description || "Not provided"}
           </p>
         </div>
       </div>
+
+      {/* UPDATE BOOKING STATUS */}
+
       <BookingStatus
         key={booking.id}
         bookingId={booking.id}
@@ -111,7 +242,12 @@ async function BookingDetails({ params }: BookingDetailsProps) {
 export default function BookingDetailPage(props: BookingDetailsProps) {
   return (
     <Suspense
-      fallback={<p className="text-neutral-400">Loading booking details...</p>}
+      fallback={
+        <div className="flex items-center justify-center gap-3 py-16 text-sm text-neutral-400">
+          <Loader2 size={20} className="animate-spin text-gold" />
+          Loading booking details...
+        </div>
+      }
     >
       <BookingDetails {...props} />
     </Suspense>

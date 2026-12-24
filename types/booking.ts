@@ -1,8 +1,4 @@
-export type BookingStatus =
-  | "pending"
-  | "confirmed"
-  | "completed"
-  | "cancelled";
+export type BookingStatus = "pending" | "confirmed" | "completed" | "cancelled";
 
 export interface Booking {
   id: string;
@@ -16,4 +12,7 @@ export interface Booking {
   preferred_date: string | null;
   status: BookingStatus;
   created_at: string;
+  slot_id?: string | null;
+  appointment_start?: string | null;
+  appointment_end?: string | null;
 }

@@ -1,10 +1,23 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { CalendarDays, CheckCircle2, Loader2 } from "lucide-react";
 import Link from "next/link";
 
-const styles = [
+import { CalendarDays, CheckCircle2, Loader2, ArrowRight } from "lucide-react";
+
+import BookingCalendar from "./BookingCalendar";
+
+import { formatTime, formatAppointmentDate } from "@/lib/availability-utils";
+
+import type { AvailabilitySlot } from "@/types/availability";
+
+const inputClass =
+  "w-full min-h-12 rounded-md border border-white/15 bg-dark px-3.5 py-3 text-base text-white placeholder:text-neutral-600 focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold";
+
+const labelClass = "mb-2 block text-sm font-medium text-neutral-300";
+
+const tattooStyles = [
+  "Minimalist",
   "Fine line",
   "Lettering",
   "Blackwork",
@@ -13,20 +26,22 @@ const styles = [
   "Not sure yet",
 ];
 
-const inputClass =
-  "w-full min-h-12 rounded-lg border border-white/15 bg-dark px-3.5 py-3 text-base text-white placeholder:text-neutral-600 outline-none focus:border-gold focus:ring-1 focus:ring-gold";
-
-const labelClass = "mb-2 block text-sm font-medium text-neutral-200";
-
 export default function BookingForm() {
+  const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(
+    null,
+  );
+
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   function resetForm() {
-    setSuccess(false);
-    setError("");
+    setSelectedSlot(null);
+    setSubmitted(false);
     setLoading(false);
+    setError("");
+    setRefreshKey((previous) => previous + 1);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -36,36 +51,20 @@ export default function BookingForm() {
 
     setError("");
 
-    const formData = new FormData(event.currentTarget);
-
-    const value = (name: string) => String(formData.get(name) ?? "").trim();
-
-    const booking = {
-      full_name: value("full_name"),
-      email: value("email"),
-      phone: value("phone"),
-      tattoo_style: value("tattoo_style"),
-      body_placement: value("body_placement"),
-      tattoo_size: value("tattoo_size"),
-      preferred_date: value("preferred_date"),
-      description: value("description"),
-    };
-
-    if (!booking.email && !booking.phone) {
-      setError("Please provide an email address or phone number.");
+    if (!selectedSlot) {
+      setError("Please select an appointment date and time.");
       return;
     }
 
-    const now = new Date();
+    const form = new FormData(event.currentTarget);
 
-    const today = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, "0"),
-      String(now.getDate()).padStart(2, "0"),
-    ].join("-");
+    const get = (name: string) => String(form.get(name) ?? "").trim();
 
-    if (booking.preferred_date && booking.preferred_date < today) {
-      setError("Please select today or a future date.");
+    const email = get("email");
+    const phone = get("phone");
+
+    if (!email && !phone) {
+      setError("Please provide an email or phone number.");
       return;
     }
 
@@ -77,17 +76,37 @@ export default function BookingForm() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(booking),
+        body: JSON.stringify({
+          fullName: get("fullName"),
+          email,
+          phone,
+          style: get("style"),
+          placement: get("placement"),
+          size: get("size"),
+          description: get("description"),
+          slotId: selectedSlot.id,
+        }),
       });
 
       const result = await response.json();
 
       if (!response.ok) {
-        setError(result.error || "Unable to submit your request.");
+        setError(result.error ?? "Unable to submit your appointment.");
+
+        if (response.status === 409) {
+          setSelectedSlot(null);
+          setRefreshKey((previous) => previous + 1);
+        }
+
         return;
       }
 
-      setSuccess(true);
+      setSubmitted(true);
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -95,27 +114,48 @@ export default function BookingForm() {
     }
   }
 
-  if (success) {
+  if (submitted) {
     return (
-      <div className="rounded-xl border border-gold/20 bg-surface px-6 py-12 text-center">
-        <CheckCircle2 size={56} className="mx-auto text-gold" />
+      <div className="rounded-xl border border-gold/20 bg-surface px-5 py-10 text-center sm:px-8">
+        <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-gold/10">
+          <CheckCircle2 size={32} className="text-gold" />
+        </div>
 
-        <h2 className="mt-5 font-display text-3xl">Request received!</h2>
+        <h2 className="mt-5 font-display text-2xl sm:text-3xl">
+          Request submitted.
+        </h2>
 
-        <p className="mt-4 text-sm leading-relaxed text-neutral-400">
-          Thank you for sharing your tattoo idea. I'll be in touch to discuss
-          your design and arrange your appointment.
+        <p className="mt-3 text-sm leading-relaxed text-neutral-400">
+          Thank you for choosing Ink by Sajan. Your appointment request has been
+          received. I will contact you to discuss your tattoo and confirm the
+          booking.
         </p>
 
-        <p className="mt-3 text-xs text-neutral-400">
-          Your appointment has not been confirmed yet.
-        </p>
+        {selectedSlot && (
+          <div className="mt-6 space-y-2 rounded-lg border border-white/10 bg-dark p-4">
+            <p className="text-xs text-neutral-500">Requested appointment</p>
 
-        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <p className="text-sm font-medium text-white">
+              {formatAppointmentDate(selectedSlot.start_at)}
+            </p>
+
+            <p className="text-sm text-neutral-300">
+              {formatTime(selectedSlot.start_at)}
+              {" – "}
+              {formatTime(selectedSlot.end_at)}
+            </p>
+
+            <span className="mt-2 inline-block rounded-full bg-gold/10 px-3 py-1 text-xs text-gold">
+              Pending confirmation
+            </span>
+          </div>
+        )}
+
+        <div className="mt-7 space-y-3">
           <Link
             href="/"
             onClick={resetForm}
-            className="rounded-lg bg-gold px-6 py-3 text-sm font-semibold text-black transition hover:bg-gold-light"
+            className="flex min-h-12 w-full items-center justify-center rounded-md bg-gold px-4 py-3 text-sm font-semibold text-black hover:brightness-110"
           >
             Return home
           </Link>
@@ -123,9 +163,9 @@ export default function BookingForm() {
           <button
             type="button"
             onClick={resetForm}
-            className="rounded-lg border border-white/20 px-6 py-3 text-sm font-semibold text-white transition hover:border-gold hover:text-gold"
+            className="min-h-12 w-full rounded-md border border-white/10 px-4 py-3 text-sm text-neutral-300 hover:border-gold hover:text-gold"
           >
-            New booking
+            Make another booking
           </button>
         </div>
       </div>
@@ -133,187 +173,229 @@ export default function BookingForm() {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="space-y-5 rounded-xl border border-white/10 bg-surface p-5 md:p-7"
-    >
-      <div className="mb-2 flex items-center gap-3">
-        <CalendarDays size={24} className="text-gold" />
+    <div className="min-w-0 rounded-xl border border-white/10 bg-surface p-4 sm:p-7">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* APPOINTMENT SELECTION */}
 
-        <h2 className="font-display text-2xl">Your tattoo enquiry</h2>
-      </div>
+        <section className="space-y-4">
+          <div className="flex items-center gap-3">
+            <CalendarDays size={22} className="shrink-0 text-gold" />
 
-      {/* Customer Name */}
-      <div>
-        <label htmlFor="full_name" className={labelClass}>
-          Full name *
-        </label>
+            <h2 className="font-display text-xl sm:text-2xl">
+              Choose your appointment.
+            </h2>
+          </div>
 
-        <input
-          id="full_name"
-          name="full_name"
-          autoComplete="name"
-          required
-          maxLength={100}
-          placeholder="Your full name"
-          className={inputClass}
-        />
-      </div>
+          <p className="text-sm leading-relaxed text-neutral-400">
+            Select an available date and time for your tattoo session.
+          </p>
 
-      {/* Contact Details */}
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="email" className={labelClass}>
-            Email
-          </label>
-
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            maxLength={200}
-            placeholder="you@example.com"
-            className={inputClass}
+          <BookingCalendar
+            selectedSlot={selectedSlot}
+            onSelect={(slot) => {
+              setSelectedSlot(slot);
+              setError("");
+            }}
+            refreshKey={refreshKey}
           />
-        </div>
 
-        <div>
-          <label htmlFor="phone" className={labelClass}>
-            Phone
-          </label>
+          {selectedSlot && (
+            <div className="rounded-lg border border-gold/20 bg-gold/5 p-4">
+              <p className="text-xs font-medium text-gold">
+                Selected appointment
+              </p>
 
-          <input
-            id="phone"
-            name="phone"
-            type="tel"
-            autoComplete="tel"
-            maxLength={40}
-            placeholder="Phone number"
-            className={inputClass}
-          />
-        </div>
-      </div>
+              <p className="mt-2 text-sm font-medium">
+                {formatAppointmentDate(selectedSlot.start_at)}
+              </p>
 
-      <p className="text-xs text-neutral-400">
-        Provide at least one contact method.
-      </p>
+              <p className="mt-1 text-sm text-neutral-400">
+                {formatTime(selectedSlot.start_at)}
+                {" – "}
+                {formatTime(selectedSlot.end_at)}
+              </p>
+            </div>
+          )}
+        </section>
 
-      {/* Tattoo Style */}
-      <div>
-        <label htmlFor="tattoo_style" className={labelClass}>
-          Tattoo style *
-        </label>
+        <div className="border-t border-white/10" />
 
-        <select
-          id="tattoo_style"
-          name="tattoo_style"
-          required
-          defaultValue=""
-          className={inputClass}
+        {/* CUSTOMER INFORMATION */}
+
+        <section className="space-y-5">
+          <h2 className="font-display text-xl sm:text-2xl">Your details.</h2>
+
+          <div>
+            <label htmlFor="fullName" className={labelClass}>
+              Full name *
+            </label>
+
+            <input
+              id="fullName"
+              name="fullName"
+              required
+              autoComplete="name"
+              maxLength={100}
+              placeholder="Your full name"
+              className={inputClass}
+            />
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="email" className={labelClass}>
+                Email
+              </label>
+
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                maxLength={200}
+                placeholder="Your email address"
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="phone" className={labelClass}>
+                Phone
+              </label>
+
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                maxLength={40}
+                placeholder="Your phone number"
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <p className="text-xs text-neutral-500">
+            Please provide at least one contact method.
+          </p>
+        </section>
+
+        <div className="border-t border-white/10" />
+
+        {/* TATTOO INFORMATION */}
+
+        <section className="space-y-5">
+          <h2 className="font-display text-xl sm:text-2xl">
+            Tell me about your tattoo.
+          </h2>
+
+          <div>
+            <label htmlFor="style" className={labelClass}>
+              Tattoo style *
+            </label>
+
+            <select
+              id="style"
+              name="style"
+              required
+              defaultValue=""
+              className={`${inputClass} [color-scheme:dark]`}
+            >
+              <option value="" disabled>
+                Select a tattoo style
+              </option>
+
+              {tattooStyles.map((style) => (
+                <option key={style} value={style}>
+                  {style}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="placement" className={labelClass}>
+                Body placement *
+              </label>
+
+              <input
+                id="placement"
+                name="placement"
+                required
+                maxLength={100}
+                placeholder="e.g. Forearm"
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="size" className={labelClass}>
+                Approximate size *
+              </label>
+
+              <input
+                id="size"
+                name="size"
+                required
+                maxLength={80}
+                placeholder="e.g. 10 cm"
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="description" className={labelClass}>
+              Describe your tattoo idea *
+            </label>
+
+            <textarea
+              id="description"
+              name="description"
+              required
+              minLength={5}
+              maxLength={2000}
+              rows={5}
+              placeholder="Tell me about your tattoo idea, its meaning or any references you have in mind..."
+              className={`${inputClass} resize-y`}
+            />
+          </div>
+        </section>
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-400"
+          >
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading || !selectedSlot}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-gold px-5 py-4 text-sm font-semibold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <option value="" disabled>
-            Select your style
-          </option>
+          {loading ? (
+            <>
+              <Loader2 size={18} className="animate-spin" />
+              Submitting...
+            </>
+          ) : (
+            <>
+              Request appointment
+              <ArrowRight size={18} />
+            </>
+          )}
+        </button>
 
-          {styles.map((style) => (
-            <option key={style} value={style}>
-              {style}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Tattoo Placement and Size */}
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="body_placement" className={labelClass}>
-            Body placement
-          </label>
-
-          <input
-            id="body_placement"
-            name="body_placement"
-            maxLength={100}
-            placeholder="e.g. Forearm"
-            className={inputClass}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="tattoo_size" className={labelClass}>
-            Approximate size
-          </label>
-
-          <input
-            id="tattoo_size"
-            name="tattoo_size"
-            maxLength={80}
-            placeholder="e.g. 10 cm"
-            className={inputClass}
-          />
-        </div>
-      </div>
-
-      {/* Preferred Date */}
-      <div>
-        <label htmlFor="preferred_date" className={labelClass}>
-          Preferred date
-        </label>
-
-        <input
-          id="preferred_date"
-          name="preferred_date"
-          type="date"
-          className={inputClass}
-        />
-
-        <p className="mt-2 text-xs text-neutral-400">
-          Your preferred date is subject to availability.
+        <p className="text-center text-xs leading-relaxed text-neutral-500">
+          Your selected time will be reserved when your request is submitted.
+          Your appointment is subject to confirmation after discussing your
+          tattoo design.
         </p>
-      </div>
-
-      {/* Tattoo Description */}
-      <div>
-        <label htmlFor="description" className={labelClass}>
-          Describe your tattoo idea *
-        </label>
-
-        <textarea
-          id="description"
-          name="description"
-          required
-          maxLength={2000}
-          rows={5}
-          placeholder="Tell me about your tattoo idea..."
-          className={`${inputClass} resize-y`}
-        />
-      </div>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400"
-        >
-          {error}
-        </p>
-      )}
-
-      {/* Submission */}
-      <button
-        type="submit"
-        disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-gold px-5 py-4 font-semibold text-black transition hover:bg-gold-light disabled:opacity-60"
-      >
-        {loading && <Loader2 size={18} className="animate-spin" />}
-
-        {loading ? "Submitting..." : "Submit booking request"}
-      </button>
-
-      <p className="text-center text-xs leading-relaxed text-neutral-400">
-        I'll use your contact details to respond to your tattoo enquiry and
-        discuss your appointment.
-      </p>
-    </form>
+      </form>
+    </div>
   );
 }

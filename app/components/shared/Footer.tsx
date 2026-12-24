@@ -1,6 +1,7 @@
 import { LockKeyhole } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { FaInstagram } from "react-icons/fa6";
 
 export default function Footer() {
   return (
@@ -40,6 +41,15 @@ export default function Footer() {
             <Link href="/booking" className="hover:text-gold">
               Booking Enquiries
             </Link>
+            <a
+              href="https://www.instagram.com/inkbysajan/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-sm text-neutral-400 transition hover:text-gold"
+            >
+              <FaInstagram className="h-4 w-4" />
+              Instagram
+            </a>
           </div>
         </div>
 

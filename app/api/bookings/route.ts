@@ -1,98 +1,74 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { bookingSchema } from "@/lib/validations/booking";
+import { slotBookingSchema } from "@/lib/validations/booking";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  let body: unknown;
+
   try {
-    const rawBody = await request.text();
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
 
-    if (rawBody.length > 16000) {
-      return NextResponse.json(
-        { error: "Booking request is too large." },
-        { status: 413 }
-      );
-    }
+  const parsed = slotBookingSchema.safeParse(body);
 
-    let body: unknown;
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error: parsed.error.issues[0].message,
+      },
+      { status: 400 },
+    );
+  }
 
-    try {
-      body = JSON.parse(rawBody);
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid booking request." },
-        { status: 400 }
-      );
-    }
+  const data = parsed.data;
 
-    const result = bookingSchema.safeParse(body);
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SECRET_KEY!,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    },
+  );
 
-    if (!result.success) {
+  const { error } = await supabase.from("bookings").insert({
+    full_name: data.fullName,
+    email: data.email || null,
+    phone: data.phone || null,
+    tattoo_style: data.style,
+    body_placement: data.placement,
+    tattoo_size: data.size,
+    description: data.description,
+    slot_id: data.slotId,
+    status: "pending",
+  });
+
+  if (error) {
+    if (
+      error.code === "23505" ||
+      error.code === "P0001" ||
+      error.code === "23503"
+    ) {
       return NextResponse.json(
         {
           error:
-            result.error.issues[0]?.message ||
-            "Please check your booking details.",
+            "This appointment is no longer available. Please select another time.",
         },
-        { status: 400 }
+        { status: 409 },
       );
     }
 
-    const secretKey = process.env.SUPABASE_SECRET_KEY;
-
-    if (!secretKey) {
-      return NextResponse.json(
-        { error: "Booking service is unavailable." },
-        { status: 503 }
-      );
-    }
-
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      secretKey,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-        },
-      }
-    );
-
-    const booking = result.data;
-
-    const { error } = await supabase
-      .from("bookings")
-      .insert({
-        full_name: booking.full_name,
-        email: booking.email || null,
-        phone: booking.phone || null,
-        tattoo_style: booking.tattoo_style,
-        body_placement: booking.body_placement || null,
-        tattoo_size: booking.tattoo_size || null,
-        preferred_date: booking.preferred_date || null,
-        description: booking.description,
-      });
-
-    if (error) {
-      console.error("Booking insert failed:", error.code);
-
-      return NextResponse.json(
-        { error: "Unable to submit booking. Please try again." },
-        { status: 500 }
-      );
-    }
+    console.error("Booking insertion failed:", error.code);
 
     return NextResponse.json(
-      {
-        success: true,
-        message: "Your booking request has been received.",
-      },
-      { status: 201 }
-    );
-
-  } catch {
-    return NextResponse.json(
-      { error: "Something went wrong. Please try again." },
-      { status: 500 }
+      { error: "Unable to submit your appointment." },
+      { status: 500 },
     );
   }
+
+  return NextResponse.json({ success: true }, { status: 201 });
 }

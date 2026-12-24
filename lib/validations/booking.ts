@@ -1,41 +1,31 @@
 import { z } from "zod";
 
-export const bookingSchema = z
+export const slotBookingSchema = z
   .object({
-    full_name: z.string().trim().min(1).max(100),
+    fullName: z.string().trim().min(2).max(100),
 
-    email: z.union([
-      z.string().trim().email().max(200),
-      z.literal(""),
-    ]),
+    email: z
+      .string()
+      .trim()
+      .max(200)
+      .refine(
+        (value) => value === "" || z.string().email().safeParse(value).success,
+        "Enter a valid email address",
+      ),
 
     phone: z.string().trim().max(40),
 
-    tattoo_style: z.enum([
-      "Fine line",
-      "Lettering",
-      "Blackwork",
-      "Geometric",
-      "Custom art",
-      "Not sure yet",
-    ]),
+    style: z.string().trim().min(1).max(100),
 
-    body_placement: z.string().trim().max(100),
+    placement: z.string().trim().min(1).max(100),
 
-    tattoo_size: z.string().trim().max(80),
+    size: z.string().trim().min(1).max(80),
 
-    preferred_date: z.union([
-      z.string().date(),
-      z.literal(""),
-    ]),
+    description: z.string().trim().min(5).max(2000),
 
-    description: z.string().trim().min(1).max(2000),
+    slotId: z.string().uuid(),
   })
-  .strict()
-  .refine(
-    (data) => Boolean(data.email || data.phone),
-    {
-      message: "Please provide an email address or phone number.",
-      path: ["email"],
-    }
-  );
+  .refine((data) => Boolean(data.email || data.phone), {
+    message: "Please provide an email or phone number",
+    path: ["email"],
+  });
