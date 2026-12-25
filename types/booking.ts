@@ -15,4 +15,5 @@ export interface Booking {
   slot_id?: string | null;
   appointment_start?: string | null;
   appointment_end?: string | null;
+  reference_image_path?: string | null;
 }

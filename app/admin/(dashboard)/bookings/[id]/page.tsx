@@ -7,7 +7,8 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/supabase/admin";
 import type { Booking } from "@/types/booking";
 import { z } from "zod";
-
+import { createClient } from "@supabase/supabase-js";
+import { ImageIcon, ExternalLink } from "lucide-react";
 import BookingStatus from "@/app/components/admin/BookingStatus";
 
 import { formatTime, formatAppointmentDate } from "@/lib/availability-utils";
@@ -56,7 +57,26 @@ async function BookingDetails({ params }: BookingDetailsProps) {
   }
 
   const booking = data as Booking;
+  let referenceImageUrl: string | null = null;
 
+  if (booking.reference_image_path) {
+    const storageClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SECRET_KEY!,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      },
+    );
+
+    const { data: imageData } = await storageClient.storage
+      .from("booking-references")
+      .createSignedUrl(booking.reference_image_path, 600);
+
+    referenceImageUrl = imageData?.signedUrl ?? null;
+  }
   const appointmentDate = booking.appointment_start
     ? formatAppointmentDate(booking.appointment_start)
     : booking.preferred_date || "Not specified";
@@ -228,6 +248,56 @@ async function BookingDetails({ params }: BookingDetailsProps) {
         </div>
       </div>
 
+      <div className="rounded-xl border border-white/10 bg-surface p-4 sm:p-6 md:p-7">
+        <div className="mb-5 flex items-center gap-3">
+          <ImageIcon size={22} className="text-gold" />
+
+          <h2 className="font-display text-xl md:text-2xl">Reference image</h2>
+        </div>
+
+        {referenceImageUrl ? (
+          <div className="space-y-4">
+            <div className="overflow-hidden rounded-lg border border-white/10 bg-dark">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={referenceImageUrl}
+                alt="Customer tattoo reference"
+                className="max-h-[500px] w-full object-contain"
+              />
+            </div>
+
+            <a
+              href={referenceImageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="
+          inline-flex min-h-11 items-center
+          justify-center gap-2 rounded-md
+          border border-gold/30 px-4 py-3
+          text-sm font-medium text-gold
+          transition hover:bg-gold/10
+        "
+            >
+              <ExternalLink size={16} />
+              View full image
+            </a>
+
+            <p className="text-xs text-neutral-500">
+              Reference image provided by the customer.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed border-white/10 bg-dark p-8 text-center">
+            <ImageIcon size={28} className="mx-auto mb-3 text-neutral-600" />
+
+            <p className="text-sm text-neutral-400">
+              {booking.reference_image_path
+                ? "Unable to load the reference image. Please refresh."
+                : "No reference image provided."}
+            </p>
+          </div>
+        )}
+      </div>
       {/* UPDATE BOOKING STATUS */}
 
       <BookingStatus

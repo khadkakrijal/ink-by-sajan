@@ -10,6 +10,7 @@ import BookingCalendar from "./BookingCalendar";
 import { formatTime, formatAppointmentDate } from "@/lib/availability-utils";
 
 import type { AvailabilitySlot } from "@/types/availability";
+import ReferenceUpload from "./ReferenceUpload";
 
 const inputClass =
   "w-full min-h-12 rounded-md border border-white/15 bg-dark px-3.5 py-3 text-base text-white placeholder:text-neutral-600 focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold";
@@ -58,14 +59,23 @@ export default function BookingForm() {
 
     const form = new FormData(event.currentTarget);
 
-    const get = (name: string) => String(form.get(name) ?? "").trim();
-
-    const email = get("email");
-    const phone = get("phone");
+    const email = String(form.get("email") ?? "").trim();
+    const phone = String(form.get("phone") ?? "").trim();
 
     if (!email && !phone) {
       setError("Please provide an email or phone number.");
       return;
+    }
+
+    form.set("slotId", selectedSlot.id);
+
+    const referenceImage = form.get("referenceImage");
+
+    if (referenceImage instanceof File) {
+      if (referenceImage.size > 4 * 1024 * 1024) {
+        setError("Reference image must be smaller than 4 MB.");
+        return;
+      }
     }
 
     setLoading(true);
@@ -73,20 +83,13 @@ export default function BookingForm() {
     try {
       const response = await fetch("/api/bookings", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          fullName: get("fullName"),
-          email,
-          phone,
-          style: get("style"),
-          placement: get("placement"),
-          size: get("size"),
-          description: get("description"),
-          slotId: selectedSlot.id,
-        }),
+        body: form,
       });
+
+      if (response.status === 413) {
+        setError("Your image is too large. Please select a smaller image.");
+        return;
+      }
 
       const result = await response.json();
 
@@ -361,6 +364,7 @@ export default function BookingForm() {
               className={`${inputClass} resize-y`}
             />
           </div>
+          <ReferenceUpload />
         </section>
 
         {error && (
